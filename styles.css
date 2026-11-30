@@ -405,7 +405,7 @@ button, input { font: inherit; color: inherit; }
 
 button.accion { border: 0; font-family: inherit; cursor: pointer; }
 
-.accion:hover { background: var(--accent); color: var(--sobre-accent); }
+.accion:hover, .accion[aria-pressed="true"] { background: var(--accent); color: var(--sobre-accent); }
 .accion.sec { background: transparent; color: var(--accent); padding-left: 4px; }
 .accion.sec:hover { background: var(--accent-fondo); color: var(--text); }
 
@@ -467,6 +467,136 @@ button.accion { border: 0; font-family: inherit; cursor: pointer; }
   box-shadow: var(--sombra);
 }
 
+/* chat con la app. es una tercera columna que solo aparece mientras hay uno abierto */
+
+.contenido.con-chat { grid-template-columns: minmax(300px, 400px) minmax(320px, 1fr) minmax(280px, 360px); }
+
+/* si no caben tres columnas, el chat tapa el mapa mientras esta abierto */
+@media (min-width: 861px) and (max-width: 1099px) {
+  .contenido.con-chat { grid-template-columns: minmax(300px, 400px) 1fr; }
+  .con-chat .mapa-col, .con-chat .chat-col { grid-area: 1 / 2; }
+  /* encima de los controles de Leaflet, que usan z-index 1000 */
+  .chat-col { position: relative; z-index: 1001; }
+}
+
+.chat-col {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--surface);
+  border-radius: 24px;
+  box-shadow: var(--sombra);
+  overflow: hidden;
+}
+
+.chat-cabeza {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 18px 12px 12px 20px;
+  border-bottom: 1px solid var(--linea);
+}
+
+.chat-cabeza h2 { margin: 0; font-size: 20px; font-weight: 700; overflow-wrap: anywhere; }
+.chat-cabeza .conteo { margin-top: 2px; }
+
+.boton-icono { display: inline-grid; place-items: center; padding: 7px; }
+.boton-icono svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+
+.chat-aviso {
+  margin: 0;
+  padding: 8px 20px;
+  background: var(--critico-fondo);
+  font-size: 13px;
+}
+
+.chat-mensajes {
+  list-style: none;
+  margin: 0;
+  padding: 16px;
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.chat-vacio { margin: auto 0; padding: 0 8px; text-align: center; font-size: 14px; color: var(--text-2); }
+
+/* lo de la persona a la izquierda y lo de Cruz Roja a la derecha, como en la app */
+.msj { display: flex; flex-direction: column; max-width: 85%; }
+.msj.suyo { align-self: flex-start; align-items: flex-start; }
+.msj.mio { align-self: flex-end; align-items: flex-end; }
+
+.burbuja {
+  padding: 8px 12px;
+  border-radius: 18px;
+  font-size: 15px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.suyo .burbuja { background: var(--bg); border-bottom-left-radius: 6px; }
+.mio .burbuja { background: var(--accent); color: var(--sobre-accent); border-bottom-right-radius: 6px; }
+.msj.enviando .burbuja { opacity: 0.6; }
+.msj.fallo .burbuja { background: var(--critico-fondo); color: var(--text); box-shadow: inset 0 0 0 1px var(--critico); }
+
+.msj-tipo { display: block; font-size: 12px; font-weight: 700; color: var(--accent); }
+.msj-sin { font-style: italic; color: var(--text-2); }
+
+.msj-pie { margin-top: 3px; padding: 0 6px; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+
+.msj-pie button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--critico);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.chat-forma {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 12px;
+  border-top: 1px solid var(--linea);
+}
+
+.chat-forma textarea {
+  flex: 1;
+  min-width: 0;
+  max-height: 140px;
+  padding: 11px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  line-height: 1.4;
+  resize: none;
+}
+
+.chat-forma textarea::placeholder { color: var(--text-2); opacity: 0.8; }
+.chat-forma textarea:focus { outline: 2px solid var(--accent); }
+
+.chat-forma button {
+  padding: 11px 16px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--accent);
+  color: var(--sobre-accent);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.chat-forma button:hover { filter: brightness(0.96); }
+.chat-forma :disabled { opacity: 0.5; cursor: not-allowed; }
+
 #mapa { width: 100%; height: 100%; background: var(--mapa-fondo); }
 
 .leaflet-container { font-family: inherit; }
@@ -494,4 +624,7 @@ button.accion { border: 0; font-family: inherit; cursor: pointer; }
   .panel { height: auto; }
   .mapa-col { order: -1; height: 320px; }
   .lista { overflow: visible; }
+  /* en el celular el chat tapa toda la pantalla y se cierra con la X */
+  .contenido.con-chat { grid-template-columns: 1fr; }
+  .chat-col { position: fixed; inset: 0; z-index: 2000; border-radius: 0; }
 }

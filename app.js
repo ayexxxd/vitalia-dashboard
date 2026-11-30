@@ -1,6 +1,8 @@
 'use strict'
 
 const INTERVALO_MS = 10000
+// el chat abierto se revisa mas seguido que la lista para que las respuestas lleguen rapido
+const CHAT_MS = 4000
 const RECIENTE_MS = 30 * 60 * 1000
 const NUEVA_MS = 60 * 1000
 const RANGOS = {
@@ -41,25 +43,43 @@ const estado = {
   busqueda: '',
   sinVer: 0,
   timer: null,
+  // id de la emergencia con el chat abierto, o null
+  chat: null,
+  // por emergencia, un Map de id del mensaje -> mensaje. los que se mandan desde aqui entran antes de que conteste la api
+  mensajes: new Map(),
+  // las emergencias cuyos mensajes ya llegaron una vez, para no decir "no hay mensajes" mientras cargan
+  cargados: new Set(),
+  // lo que se lleva escrito en cada chat, por si se cambia a otra emergencia antes de mandarlo
+  borradores: new Map(),
+  chatTimer: null,
+  // sube cada que se cambia de chat. una respuesta de un chat anterior ya no pinta ni agenda nada
+  chatVuelta: 0,
 }
 
 class ErrorClave extends Error {}
 
-async function pedirEmergencias(api, clave) {
+async function pedir(ruta, { metodo = 'GET', cuerpo, api = estado.api, clave = estado.clave } = {}) {
   let res
   try {
-    res = await fetch(api.replace(/\/+$/, '') + '/emergencias', {
-      headers: { Authorization: 'Bearer ' + clave },
+    res = await fetch(api.replace(/\/+$/, '') + ruta, {
+      method: metodo,
+      headers: {
+        Authorization: 'Bearer ' + clave,
+        ...(cuerpo && { 'Content-Type': 'application/json' }),
+      },
+      body: cuerpo && JSON.stringify(cuerpo),
       cache: 'no-store',
     })
   } catch {
     throw new Error('No se pudo conectar con la API')
   }
-  const cuerpo = await res.json().catch(() => null)
-  if (res.status === 401) throw new ErrorClave(cuerpo?.error || 'La clave no es válida')
-  if (!res.ok) throw new Error(cuerpo?.error || 'La API respondió ' + res.status)
-  return cuerpo
+  const datos = await res.json().catch(() => null)
+  if (res.status === 401) throw new ErrorClave(datos?.error || 'La clave no es válida')
+  if (!res.ok) throw new Error(datos?.error || 'La API respondió ' + res.status)
+  return datos
 }
+
+const pedirEmergencias = (api, clave) => pedir('/emergencias', { api, clave })
 
 // la api guarda la hora en utc sin zona
 function fechaUTC(texto) {
@@ -115,6 +135,8 @@ function normalizar(texto) {
 
 const esReciente = (e) => Date.now() - e.fecha < RECIENTE_MS
 const sinCuenta = (e) => !e.usuario_id
+// la app solo sabe el id de la emergencia cuando la mando con cuenta, sin el no puede leer los mensajes
+const tieneChat = (e) => !sinCuenta(e)
 // sin cuenta la app igual puede mandar el nombre, si no lo trae queda como sin cuenta
 const nombreDe = (e) => (e.datos_enviados || {}).nombre || ''
 
@@ -242,6 +264,7 @@ function itemHTML(e) {
     : '<span class="em-telefono sin">Sin teléfono</span>'
 
   const acciones = [
+    tieneChat(e) && `<button type="button" class="accion" data-chat="${esc(e.id)}" aria-pressed="${estado.chat === e.id}">Mensajes</button>`,
     d.contacto && `<a class="accion" href="tel:${digitos(d.contacto)}">Contacto · ${esc(telefono(d.contacto))}</a>`,
     `<a class="accion sec" href="https://www.google.com/maps/search/?api=1&query=${lat},${lng}" target="_blank" rel="noopener">Abrir en Maps</a>`,
     `<button type="button" class="accion sec" data-copiar="${lat}, ${lng}" title="${lat}, ${lng}">Copiar coordenadas</button>`,
@@ -317,6 +340,7 @@ function pintar() {
   const visibles = filtradas()
   pintarLista(visibles)
   pintarMapa(visibles)
+  pintarChat()
   for (const boton of document.querySelectorAll('[data-rango]')) {
     boton.setAttribute('aria-pressed', String(boton.dataset.rango === estado.rango))
   }
@@ -324,6 +348,8 @@ function pintar() {
 
 function seleccionar(id, mover = true) {
   estado.seleccion = id
+  // con el chat abierto, el chat sigue a la emergencia elegida para no escribirle a otra persona
+  if (estado.chat && estado.chat !== id) cambiarChat(id)
   pintar()
   const marcador = marcadores.get(id)
   if (marcador) {
@@ -331,6 +357,167 @@ function seleccionar(id, mover = true) {
     marcador.openPopup()
   }
   document.querySelector(`[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+}
+
+/* mensajes con la app de la persona */
+
+const horaCorta = new Intl.DateTimeFormat('es-MX', { hour: 'numeric', minute: '2-digit', timeZone: ZONA })
+const rutaMensajes = (id) => `/emergencias/${encodeURIComponent(id)}/mensajes`
+const emergenciaDelChat = () => estado.emergencias.find((e) => e.id === estado.chat)
+
+// sin https el navegador no trae randomUUID, entonces se arma un uuid v4 a mano
+function nuevoId() {
+  if (crypto.randomUUID) return crypto.randomUUID()
+  const b = crypto.getRandomValues(new Uint8Array(16))
+  b[6] = (b[6] & 0x0f) | 0x40
+  b[8] = (b[8] & 0x3f) | 0x80
+  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('')
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`
+}
+
+function mensajesDe(id) {
+  let lista = estado.mensajes.get(id)
+  if (!lista) estado.mensajes.set(id, (lista = new Map()))
+  return lista
+}
+
+// lo que manda la api reemplaza la copia local con el mismo id, asi lo que se mando desde aqui no sale dos veces
+function guardarMensajes(id, llegaron) {
+  const lista = mensajesDe(id)
+  for (const m of llegaron) {
+    lista.set(m.id, { ...m, fecha: m.creado_en ? fechaUTC(m.creado_en) : new Date(), estado: 'enviado' })
+  }
+}
+
+function mensajeHTML(m) {
+  const mio = m.autor === 'cruz_roja'
+  const tipo = m.clase === 'voz' ? '<span class="msj-tipo">Audio</span>' : ''
+  const texto = m.texto ? esc(m.texto) : '<span class="msj-sin">Sin texto</span>'
+  let pie = `<time datetime="${m.fecha.toISOString()}" title="${fechaCorta.format(m.fecha)}">${horaCorta.format(m.fecha)}</time>`
+  if (m.estado === 'enviando') pie = 'Enviando…'
+  if (m.estado === 'fallo') {
+    pie = `<span title="${esc(m.error)}">No se envió</span> · <button type="button" data-reintentar="${esc(m.id)}">Reintentar</button>`
+  }
+  // sin espacios dentro de la burbuja porque respeta los saltos de linea del mensaje
+  return `<li class="msj ${mio ? 'mio' : 'suyo'} ${m.estado}">
+    <div class="burbuja">${tipo}${texto}</div>
+    <span class="msj-pie">${pie}</span>
+  </li>`
+}
+
+function contenidoChat(e, lista) {
+  if (!e) return '<li class="chat-vacio">Esta emergencia ya no está en la lista.</li>'
+  if (!tieneChat(e)) return '<li class="chat-vacio">Se mandó sin cuenta, así que su app no puede recibir mensajes.</li>'
+  if (lista.length) return lista.map(mensajeHTML).join('')
+  if (!estado.cargados.has(e.id)) return '<li class="chat-vacio">Cargando mensajes…</li>'
+  return '<li class="chat-vacio">Aún no hay mensajes. Lo que escribas aquí le llega a su app.</li>'
+}
+
+let firmaChat = ''
+
+function pintarChat(alFondo = false) {
+  const id = estado.chat
+  if (!id) return
+  const e = emergenciaDelChat()
+  $('chat-nombre').textContent = e ? nombreDe(e) || (sinCuenta(e) ? 'Sin cuenta' : 'Sin nombre') : 'Mensajes'
+  $('chat-sub').textContent = e ? `Pidió ayuda ${haceCuanto(e.fecha)}` : ''
+  const puede = Boolean(e && tieneChat(e))
+  $('chat-texto').disabled = !puede
+  $('chat-enviar').disabled = !puede
+
+  const lista = [...mensajesDe(id).values()].sort((a, b) => a.fecha - b.fecha)
+  // solo se redibuja si algo cambio, asi el lector de pantalla no vuelve a leer todo en cada revision
+  const firma = [id, puede, estado.cargados.has(id), ...lista.map((m) => m.id + m.estado)].join('|')
+  if (firma === firmaChat && !alFondo) return
+  firmaChat = firma
+  const caja = $('chat-mensajes')
+  // si alguien esta leyendo arriba no se le baja de golpe, solo cuando ya estaba hasta abajo
+  const abajo = caja.scrollHeight - caja.scrollTop - caja.clientHeight < 80
+  caja.innerHTML = contenidoChat(e, lista)
+  if (alFondo || abajo) caja.scrollTop = caja.scrollHeight
+}
+
+function avisoChat(mensaje) {
+  $('chat-aviso').hidden = !mensaje
+  $('chat-aviso').textContent = mensaje || ''
+}
+
+async function cicloChat() {
+  clearTimeout(estado.chatTimer)
+  const id = estado.chat
+  const vuelta = estado.chatVuelta
+  const e = emergenciaDelChat()
+  if (!id || !e || !tieneChat(e)) return
+  try {
+    const llegaron = await pedir(rutaMensajes(id))
+    if (vuelta !== estado.chatVuelta) return
+    guardarMensajes(id, llegaron)
+    estado.cargados.add(id)
+    avisoChat(null)
+    pintarChat()
+  } catch (err) {
+    if (err instanceof ErrorClave) return salir(err.message)
+    if (vuelta !== estado.chatVuelta) return
+    avisoChat(err.message + '. Reintentando…')
+  }
+  estado.chatTimer = setTimeout(cicloChat, CHAT_MS)
+}
+
+function cambiarChat(id) {
+  estado.chat = id
+  estado.chatVuelta++
+  firmaChat = ''
+  $('chat-texto').value = estado.borradores.get(id) || ''
+  ajustarAltura()
+  avisoChat(null)
+  pintarChat(true)
+  cicloChat()
+}
+
+function abrirChat(id) {
+  if (!estado.chat) {
+    $('chat').hidden = false
+    $('contenido').classList.add('con-chat')
+    mapa.invalidateSize()
+  }
+  if (estado.chat !== id) cambiarChat(id)
+  seleccionar(id)
+  $('chat-texto').focus()
+}
+
+function cerrarChat() {
+  const id = estado.chat
+  if (!id) return
+  estado.chat = null
+  estado.chatVuelta++
+  clearTimeout(estado.chatTimer)
+  $('chat').hidden = true
+  $('contenido').classList.remove('con-chat')
+  mapa.invalidateSize()
+  pintar()
+  // el foco regresa al boton que abrio el chat
+  document.querySelector(`[data-chat="${CSS.escape(id)}"]`)?.focus()
+}
+
+async function enviarMensaje(id, mensaje) {
+  mensaje.estado = 'enviando'
+  if (estado.chat === id) pintarChat(true)
+  try {
+    const guardado = await pedir(rutaMensajes(id), { metodo: 'POST', cuerpo: { id: mensaje.id, texto: mensaje.texto } })
+    mensajesDe(id).delete(mensaje.id)
+    guardarMensajes(id, [guardado])
+  } catch (err) {
+    if (err instanceof ErrorClave) return salir(err.message)
+    // si una revision ya lo trajo de la api, la copia local ya no esta y se queda como enviado
+    if (mensajesDe(id).get(mensaje.id) === mensaje) Object.assign(mensaje, { estado: 'fallo', error: err.message })
+  }
+  if (estado.chat === id) pintarChat()
+}
+
+function ajustarAltura() {
+  const campo = $('chat-texto')
+  campo.style.height = 'auto'
+  campo.style.height = campo.scrollHeight + 'px'
 }
 
 /* avisos */
@@ -438,6 +625,10 @@ function abrirPanel(datos) {
 
 function salir(mensaje) {
   clearTimeout(estado.timer)
+  cerrarChat()
+  estado.mensajes.clear()
+  estado.cargados.clear()
+  estado.borradores.clear()
   estado.clave = ''
   estado.emergencias = []
   estado.conocidas = null
@@ -516,6 +707,8 @@ for (const boton of document.querySelectorAll('[data-rango]')) {
 $('lista').addEventListener('click', (ev) => {
   const copiar = ev.target.closest('[data-copiar]')
   if (copiar) return copiarTexto(copiar)
+  const chat = ev.target.closest('[data-chat]')
+  if (chat) return abrirChat(chat.dataset.chat)
   // abrir el historial no redibuja la lista, si no se cerraria solo
   if (ev.target.closest('a, summary')) return
   const item = ev.target.closest('[data-id]')
@@ -559,6 +752,47 @@ $('lista').addEventListener('keydown', (ev) => {
     ev.preventDefault()
     seleccionar(item.dataset.id)
   }
+})
+
+/* chat */
+
+$('chat-forma').addEventListener('submit', (ev) => {
+  ev.preventDefault()
+  const id = estado.chat
+  const texto = $('chat-texto').value.trim()
+  if (!id || !texto) return
+  // el id lo pone el panel para que si se reintenta la api no lo guarde dos veces
+  const mensaje = { id: nuevoId(), autor: 'cruz_roja', clase: 'texto', texto, fecha: new Date(), estado: 'enviando' }
+  mensajesDe(id).set(mensaje.id, mensaje)
+  estado.borradores.delete(id)
+  $('chat-texto').value = ''
+  ajustarAltura()
+  enviarMensaje(id, mensaje)
+})
+
+$('chat-texto').addEventListener('input', () => {
+  if (estado.chat) estado.borradores.set(estado.chat, $('chat-texto').value)
+  ajustarAltura()
+})
+
+// Enter manda y Shift+Enter hace otro renglon
+$('chat-texto').addEventListener('keydown', (ev) => {
+  if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) {
+    ev.preventDefault()
+    $('chat-forma').requestSubmit()
+  }
+})
+
+$('chat-mensajes').addEventListener('click', (ev) => {
+  const boton = ev.target.closest('[data-reintentar]')
+  const mensaje = boton && mensajesDe(estado.chat).get(boton.dataset.reintentar)
+  if (mensaje) enviarMensaje(estado.chat, mensaje)
+})
+
+$('boton-cerrar-chat').addEventListener('click', cerrarChat)
+
+$('chat').addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape') cerrarChat()
 })
 
 /* arranque */

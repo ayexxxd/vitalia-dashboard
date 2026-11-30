@@ -32,3 +32,15 @@ Si la pagina vive en otro lado hay que poner esa direccion en `CORS_ORIGENES` de
 - La lista con nombre, tipo de sangre, alergias, contacto y el numero al que llamo
 - El mapa con cada emergencia, las recientes en rojo
 - Filtros por tiempo y busqueda por nombre o telefono
+- Un chat con la app de cada persona que pidio ayuda con su cuenta
+
+## Mensajes con la app
+
+Cada emergencia con cuenta tiene un boton Mensajes que abre el chat en una columna a la derecha. El chat abierto se revisa cada 4 segundos. Las que se mandaron sin cuenta no tienen chat porque la app no sabe el id de su emergencia.
+
+El panel espera estas rutas en la API, con la misma clave de Cruz Roja
+
+- `GET /emergencias/{id}/mensajes` regresa `[{id, emergencia_id, autor, clase, texto, creado_en}]` del mas viejo al mas nuevo. `autor` es `persona` o `cruz_roja` y `clase` es `texto` o `voz`
+- `POST /emergencias/{id}/mensajes` con `{id, texto}` guarda un mensaje de Cruz Roja y lo regresa con `201`. El `id` lo pone el panel, si llega uno que ya existe la API regresa el mismo sin guardarlo otra vez
+
+Y en el CORS de la API `allow_methods` necesita `POST` y `allow_headers` necesita `Content-Type`, si no el navegador bloquea el envio.

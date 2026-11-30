@@ -67,7 +67,7 @@
       </div>
     </header>
 
-    <main class="contenido">
+    <main id="contenido" class="contenido">
       <section class="lista-col" aria-label="Lista de emergencias">
         <div class="lista-cabeza">
           <h2>Emergencias</h2>
@@ -86,6 +86,24 @@
       </section>
       <section class="mapa-col" aria-label="Mapa">
         <div id="mapa"></div>
+      </section>
+      <!-- chat con la app de la persona. se abre con el boton Mensajes de cada emergencia -->
+      <section id="chat" class="chat-col" aria-labelledby="chat-nombre" hidden>
+        <header class="chat-cabeza">
+          <div>
+            <h2 id="chat-nombre">Mensajes</h2>
+            <p id="chat-sub" class="conteo"></p>
+          </div>
+          <button id="boton-cerrar-chat" class="boton-sec boton-icono" type="button" aria-label="Cerrar mensajes" title="Cerrar">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </header>
+        <p id="chat-aviso" class="chat-aviso" role="status" hidden></p>
+        <ol id="chat-mensajes" class="chat-mensajes" role="log" aria-live="polite"></ol>
+        <form id="chat-forma" class="chat-forma">
+          <textarea id="chat-texto" rows="1" maxlength="1000" placeholder="Escribe un mensaje" aria-label="Mensaje para la persona"></textarea>
+          <button id="chat-enviar" type="submit">Enviar</button>
+        </form>
       </section>
     </main>
   </div>
