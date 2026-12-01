@@ -43,6 +43,8 @@ const estado = {
   busqueda: '',
   sinVer: 0,
   timer: null,
+  // cuantos mensajes sin leer traia cada emergencia la vez pasada, para sonar cuando la persona escribe
+  sinLeerAntes: new Map(),
   // id de la emergencia con el chat abierto, o null
   chat: null,
   // por emergencia, un Map de id del mensaje -> mensaje. los que se mandan desde aqui entran antes de que conteste la api
@@ -134,6 +136,11 @@ function normalizar(texto) {
 }
 
 const esReciente = (e) => Date.now() - e.fecha < RECIENTE_MS
+const cerrada = (e) => e.estado === 'cerrada'
+// las cerradas ya no van en rojo aunque sean de hace poco
+const urgente = (e) => esReciente(e) && !cerrada(e)
+// lo que la persona escribio en el chat y nadie del panel ha abierto
+const sinLeer = (e) => e.mensajes_sin_leer || 0
 const sinCuenta = (e) => !e.usuario_id
 // la app solo sabe el id de la emergencia cuando la mando con cuenta, sin el no puede leer los mensajes
 const tieneChat = (e) => !sinCuenta(e)
@@ -171,14 +178,14 @@ function iniciarMapa() {
 }
 
 function estiloMarcador(e) {
-  const reciente = esReciente(e)
+  const reciente = urgente(e)
   const elegida = estado.seleccion === e.id
   return {
     radius: elegida ? 12 : reciente ? 9 : 7,
     color: '#ffffff',
     weight: elegida ? 3 : 2,
     fillColor: reciente ? COLOR_RECIENTE : COLOR_VIEJA,
-    fillOpacity: reciente || elegida ? 0.95 : 0.75,
+    fillOpacity: reciente || elegida ? 0.95 : cerrada(e) ? 0.4 : 0.75,
   }
 }
 
@@ -209,7 +216,7 @@ function pintarMapa(visibles) {
     }
     marcador.setStyle(estiloMarcador(e))
     marcador.setPopupContent(popupHTML(e))
-    if (esReciente(e) || estado.seleccion === e.id) marcador.bringToFront()
+    if (urgente(e) || estado.seleccion === e.id) marcador.bringToFront()
   }
 }
 
@@ -232,7 +239,8 @@ function itemHTML(e) {
   const d = e.datos_enviados || {}
   const clases = [
     'emergencia',
-    esReciente(e) && 'reciente',
+    urgente(e) && 'reciente',
+    cerrada(e) && 'cerrada',
     estado.nuevas.has(e.id) && 'nueva',
     estado.seleccion === e.id && 'activa',
   ].filter(Boolean).join(' ')
@@ -243,9 +251,11 @@ function itemHTML(e) {
     ? `<span class="em-nombre">${esc(nombreDe(e))}</span>`
     : `<span class="em-nombre anonimo">${sinCuenta(e) ? 'Sin cuenta' : 'Sin nombre'}</span>`
 
-  const insignia = esReciente(e)
-    ? '<span class="insignia critica"><span class="pulso" aria-hidden="true"></span>Reciente</span>'
-    : ''
+  const insignia = cerrada(e)
+    ? '<span class="insignia apagada">Cerrada</span>'
+    : urgente(e)
+      ? '<span class="insignia critica"><span class="pulso" aria-hidden="true"></span>Reciente</span>'
+      : ''
 
   // la api dice de donde vino en origen, las viejas no lo tienen
   const desde = { telefono: 'desde el celular ', reloj: 'desde el reloj ' }[e.origen] || ''
@@ -263,11 +273,24 @@ function itemHTML(e) {
     ? `<a class="em-telefono" href="tel:${digitos(d.telefono)}">${esc(telefono(d.telefono))}</a>`
     : '<span class="em-telefono sin">Sin teléfono</span>'
 
+  // el numero son los mensajes de la persona que nadie del panel ha leido
+  const nuevos = sinLeer(e)
+  const mensajes = nuevos
+    ? `<button type="button" class="accion con-nuevos" data-chat="${esc(e.id)}" aria-pressed="${estado.chat === e.id}"
+        aria-label="Mensajes, ${plural(nuevos, 'nuevo', 'nuevos')}">Mensajes <span class="num" aria-hidden="true">${nuevos}</span></button>`
+    : `<button type="button" class="accion" data-chat="${esc(e.id)}" aria-pressed="${estado.chat === e.id}">Mensajes</button>`
+  // cerrarla le termina el chat a la persona en su app
+  const cambiarEstado = cerrada(e)
+    ? `<button type="button" class="accion sec" data-estado="abierta" data-emergencia="${esc(e.id)}">Reabrir</button>`
+    : `<button type="button" class="accion sec" data-estado="cerrada" data-emergencia="${esc(e.id)}">Cerrar emergencia</button>`
+
   const acciones = [
-    tieneChat(e) && `<button type="button" class="accion" data-chat="${esc(e.id)}" aria-pressed="${estado.chat === e.id}">Mensajes</button>`,
+    tieneChat(e) && mensajes,
     d.contacto && `<a class="accion" href="tel:${digitos(d.contacto)}">Contacto · ${esc(telefono(d.contacto))}</a>`,
     `<a class="accion sec" href="https://www.google.com/maps/search/?api=1&query=${lat},${lng}" target="_blank" rel="noopener">Abrir en Maps</a>`,
     `<button type="button" class="accion sec" data-copiar="${lat}, ${lng}" title="${lat}, ${lng}">Copiar coordenadas</button>`,
+    // las de la api vieja no traen estado y no se pueden cerrar
+    e.estado && cambiarEstado,
   ].filter(Boolean).join('')
 
   // lo que la persona conto con su voz despues de pedir ayuda. al darle clic se copia
@@ -328,9 +351,9 @@ function historialHTML(e) {
 
 function pintarLista(visibles) {
   const total = estado.emergencias.length
-  $('conteo').textContent = visibles.length === total
-    ? `${total} en total`
-    : `${visibles.length} de ${total}`
+  const abiertas = estado.emergencias.filter((e) => !cerrada(e)).length
+  $('conteo').textContent = (visibles.length === total ? `${total} en total` : `${visibles.length} de ${total}`)
+    + (abiertas < total ? ` · ${abiertas} ${abiertas === 1 ? 'abierta' : 'abiertas'}` : '')
   $('lista').innerHTML = visibles.length
     ? visibles.map(itemHTML).join('')
     : '<li class="vacio">Todo tranquilo por aquí. No hay emergencias en este rango.</li>'
@@ -408,8 +431,10 @@ function mensajeHTML(m) {
 function contenidoChat(e, lista) {
   if (!e) return '<li class="chat-vacio">Esta emergencia ya no está en la lista.</li>'
   if (!tieneChat(e)) return '<li class="chat-vacio">Se mandó sin cuenta, así que su app no puede recibir mensajes.</li>'
-  if (lista.length) return lista.map(mensajeHTML).join('')
+  const cierre = cerrada(e) ? '<li class="chat-cierre">La emergencia está cerrada. Ya no se pueden mandar mensajes.</li>' : ''
+  if (lista.length) return lista.map(mensajeHTML).join('') + cierre
   if (!estado.cargados.has(e.id)) return '<li class="chat-vacio">Cargando mensajes…</li>'
+  if (cierre) return cierre
   return '<li class="chat-vacio">Aún no hay mensajes. Lo que escribas aquí le llega a su app.</li>'
 }
 
@@ -421,7 +446,7 @@ function pintarChat(alFondo = false) {
   const e = emergenciaDelChat()
   $('chat-nombre').textContent = e ? nombreDe(e) || (sinCuenta(e) ? 'Sin cuenta' : 'Sin nombre') : 'Mensajes'
   $('chat-sub').textContent = e ? `Pidió ayuda ${haceCuanto(e.fecha)}` : ''
-  const puede = Boolean(e && tieneChat(e))
+  const puede = Boolean(e && tieneChat(e) && !cerrada(e))
   $('chat-texto').disabled = !puede
   $('chat-enviar').disabled = !puede
 
@@ -573,10 +598,14 @@ function recibir(datos) {
     .sort((a, b) => b.fecha - a.fecha)
   const primeraVez = estado.conocidas === null
   const llegaron = primeraVez ? [] : lista.filter((e) => !estado.conocidas.has(e.id))
+  // la persona escribio en un chat que no esta abierto. el abierto ya se lee solo cada 4 segundos
+  const escribieron = primeraVez ? [] : lista.filter((e) =>
+    estado.conocidas.has(e.id) && e.id !== estado.chat && sinLeer(e) > (estado.sinLeerAntes.get(e.id) || 0))
   estado.conocidas = new Set(lista.map((e) => e.id))
+  estado.sinLeerAntes = new Map(lista.map((e) => [e.id, sinLeer(e)]))
   estado.emergencias = lista
   marcarConexion(true)
-  if (llegaron.length) avisarNuevas(llegaron)
+  if (llegaron.length || escribieron.length) avisarNuevas([...llegaron, ...escribieron])
   pintar()
   if (primeraVez) encuadrar()
   else if (llegaron.length && !estado.seleccion) {
@@ -630,6 +659,7 @@ function salir(mensaje) {
   $('dialogo-anuncio').close()
   $('forma-anuncio').reset()
   anuncioId = null
+  estado.sinLeerAntes.clear()
   estado.mensajes.clear()
   estado.cargados.clear()
   estado.borradores.clear()
@@ -708,11 +738,32 @@ for (const boton of document.querySelectorAll('[data-rango]')) {
   })
 }
 
+// Cerrar emergencia o Reabrir. Al cerrarla la app de la persona termina su chat
+async function cambiarEstado(boton) {
+  const e = estado.emergencias.find((x) => x.id === boton.dataset.emergencia)
+  const nuevo = boton.dataset.estado
+  if (!e) return
+  if (nuevo === 'cerrada' && !confirm(`¿Cerrar la emergencia de ${nombreDe(e) || 'esta persona'}? En su app se termina el chat.`)) return
+  boton.disabled = true
+  try {
+    const actualizada = await pedir(`/emergencias/${encodeURIComponent(e.id)}`, { metodo: 'PATCH', cuerpo: { estado: nuevo } })
+    Object.assign(e, actualizada, { fecha: e.fecha })
+    pintar()
+    avisar(nuevo === 'cerrada' ? 'Emergencia cerrada' : 'La emergencia está abierta otra vez')
+  } catch (err) {
+    if (err instanceof ErrorClave) return salir(err.message)
+    boton.disabled = false
+    avisar(err.message)
+  }
+}
+
 $('lista').addEventListener('click', (ev) => {
   const copiar = ev.target.closest('[data-copiar]')
   if (copiar) return copiarTexto(copiar)
   const chat = ev.target.closest('[data-chat]')
   if (chat) return abrirChat(chat.dataset.chat)
+  const cambio = ev.target.closest('[data-estado]')
+  if (cambio) return cambiarEstado(cambio)
   // abrir el historial no redibuja la lista, si no se cerraria solo
   if (ev.target.closest('a, summary')) return
   const item = ev.target.closest('[data-id]')
@@ -799,10 +850,35 @@ function pintarAnuncios() {
   $('anuncios-lista').innerHTML = ultimosAnuncios.length
     ? ultimosAnuncios.slice(0, 5).map((a) => {
         const fecha = new Date(a.publicado_en)
-        return `<li><b title="${esc(a.titulo)}">${esc(a.titulo)}</b><time datetime="${esc(a.publicado_en)}">${diaCorto.format(fecha)}</time></li>`
+        return `<li><b title="${esc(a.titulo)}">${esc(a.titulo)}</b><time datetime="${esc(a.publicado_en)}">${diaCorto.format(fecha)}</time>
+          <button type="button" class="borrar-anuncio" data-borrar-anuncio="${esc(a.id)}" aria-label="Borrar ${esc(a.titulo)}" title="Borrar">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
+          </button></li>`
       }).join('')
     : '<li class="anuncios-vacio">Todavía no hay anuncios.</li>'
 }
+
+// borrar un anuncio lo quita de Avisos en la app de todos
+$('anuncios-lista').addEventListener('click', async (ev) => {
+  const boton = ev.target.closest('[data-borrar-anuncio]')
+  const anuncio = boton && ultimosAnuncios.find((a) => a.id === boton.dataset.borrarAnuncio)
+  if (!anuncio || !confirm(`¿Borrar "${anuncio.titulo}"? Ya no va a salir en Avisos de la app.`)) return
+  boton.disabled = true
+  $('anuncio-error').hidden = true
+  try {
+    await pedir(`/anuncios/${encodeURIComponent(anuncio.id)}`, { metodo: 'DELETE' })
+    ultimosAnuncios = ultimosAnuncios.filter((a) => a.id !== anuncio.id)
+    pintarAnuncios()
+  } catch (err) {
+    if (err instanceof ErrorClave) {
+      cerrarAnuncio()
+      return salir(err.message)
+    }
+    boton.disabled = false
+    $('anuncio-error').textContent = err.message
+    $('anuncio-error').hidden = false
+  }
+})
 
 function avisar(texto) {
   $('aviso-flotante').textContent = texto

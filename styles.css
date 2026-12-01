@@ -293,7 +293,24 @@ button, input { font: inherit; color: inherit; }
 .anuncios-recientes { padding-top: 12px; border-top: 1px solid var(--linea); }
 .anuncios-recientes h3 { margin: 0 0 8px; font-size: 13px; font-weight: 700; color: var(--accent); }
 .anuncios-recientes ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 0; padding: 0; list-style: none; }
-.anuncios-recientes li { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+.anuncios-recientes li { display: flex; align-items: center; gap: 12px; font-size: 14px; }
+.anuncios-recientes li b { flex: 1; }
+
+.borrar-anuncio {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  padding: 4px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.borrar-anuncio svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.borrar-anuncio:hover { background: var(--critico-fondo); color: var(--critico); }
+.borrar-anuncio:disabled { opacity: 0.5; cursor: wait; }
 .anuncios-recientes li b { min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .anuncios-recientes time { flex: none; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .anuncios-recientes .anuncios-vacio { color: var(--text-2); }
@@ -434,6 +451,12 @@ button, input { font: inherit; color: inherit; }
 }
 
 .insignia.critica { background: var(--critico); color: #fff; }
+.insignia.apagada { background: var(--linea); color: var(--text-2); }
+
+/* las cerradas se quedan en la lista pero en segundo plano */
+.emergencia.cerrada { background: transparent; }
+.emergencia.cerrada > :not(.em-cabeza):not(.em-acciones) { opacity: 0.7; }
+.emergencia.cerrada .em-nombre { color: var(--text-2); }
 
 .pulso {
   width: 7px;
@@ -515,6 +538,21 @@ button, input { font: inherit; color: inherit; }
 }
 
 button.accion { border: 0; font-family: inherit; cursor: pointer; }
+button.accion:disabled { opacity: 0.6; cursor: wait; }
+
+/* la persona escribio y nadie lo ha leido */
+.accion.con-nuevos { display: inline-flex; align-items: center; gap: 6px; background: var(--critico); color: #fff; }
+.accion.con-nuevos:hover { background: var(--critico); filter: brightness(0.95); color: #fff; }
+.accion .num {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--critico);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+}
 
 .accion:hover, .accion[aria-pressed="true"] { background: var(--accent); color: var(--sobre-accent); }
 .accion.sec { background: transparent; color: var(--accent); padding-left: 4px; }
@@ -634,6 +672,7 @@ button.accion { border: 0; font-family: inherit; cursor: pointer; }
 }
 
 .chat-vacio { margin: auto 0; padding: 0 8px; text-align: center; font-size: 14px; color: var(--text-2); }
+.chat-cierre { margin-top: 8px; padding: 8px 12px; border-radius: 12px; background: var(--bg); text-align: center; font-size: 13px; color: var(--text-2); }
 
 /* lo de la persona a la izquierda y lo de Cruz Roja a la derecha, como en la app */
 .msj { display: flex; flex-direction: column; max-width: 85%; }

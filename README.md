@@ -33,19 +33,26 @@ Si la pagina vive en otro lado hay que poner esa direccion en `CORS_ORIGENES` de
 - El mapa con cada emergencia, las recientes en rojo
 - Filtros por tiempo y busqueda por nombre o telefono
 - Un chat con la app de cada persona que pidio ayuda con su cuenta
+- Un boton Cerrar emergencia en cada una, y Reabrir en las cerradas
 - Un boton Escribir anuncio arriba a la derecha
 
 ## Anuncios
 
-El boton Escribir anuncio abre una ventana con titulo y texto. Al publicarlo sale ese mismo dia en Avisos de la app, la campana de Inicio, para todas las cuentas. Usa `POST /anuncios` con la clave de Cruz Roja y abajo enseña los ultimos 5 de `GET /anuncios`.
+El boton Escribir anuncio abre una ventana con titulo y texto. Al publicarlo sale ese mismo dia en Avisos de la app, la campana de Inicio, para todas las cuentas. Usa `POST /anuncios` con la clave de Cruz Roja y abajo enseña los ultimos 5 de `GET /anuncios`. Cada uno tiene un bote de basura para borrarlo con `DELETE /anuncios/{id}`.
 
 ## Mensajes con la app
 
 Cada emergencia con cuenta tiene un boton Mensajes que abre el chat en una columna a la derecha. El chat abierto se revisa cada 4 segundos. Las que se mandaron sin cuenta no tienen chat porque la app no sabe el id de su emergencia.
 
+Cuando la persona escribe en un chat que no esta abierto, el boton Mensajes se pone rojo con el numero de mensajes nuevos y suena el mismo aviso que una emergencia nueva. Sale de `mensajes_sin_leer` en `GET /emergencias` y se borra al abrir el chat.
+
 El panel espera estas rutas en la API, con la misma clave de Cruz Roja
 
-- `GET /emergencias/{id}/mensajes` regresa `[{id, emergencia_id, autor, clase, texto, creado_en}]` del mas viejo al mas nuevo. `autor` es `persona` o `cruz_roja` y `clase` es `texto` o `voz`
+- `GET /emergencias/{id}/mensajes` regresa `[{id, emergencia_id, autor, clase, texto, creado_en}]` del mas viejo al mas nuevo y marca como leido lo de la persona. `autor` es `persona` o `cruz_roja` y `clase` es `texto` o `voz`
 - `POST /emergencias/{id}/mensajes` con `{id, texto}` guarda un mensaje de Cruz Roja y lo regresa con `201`. El `id` lo pone el panel, si llega uno que ya existe la API regresa el mismo sin guardarlo otra vez
 
-Y en el CORS de la API `allow_methods` necesita `POST` y `allow_headers` necesita `Content-Type`, si no el navegador bloquea el envio.
+## Cerrar emergencias
+
+Cerrar emergencia manda `PATCH /emergencias/{id}` con `{estado: "cerrada"}`. La tarjeta se queda en la lista pero gris, el chat ya no deja escribir y la app de la persona ve que se cerro y le sale el boton Listo. Reabrir manda `{estado: "abierta"}`.
+
+En el CORS de la API `allow_methods` necesita `POST`, `PATCH` y `DELETE`, y `allow_headers` necesita `Content-Type`, si no el navegador bloquea esos botones.
