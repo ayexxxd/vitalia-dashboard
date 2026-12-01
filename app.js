@@ -811,7 +811,8 @@ $('lista').addEventListener('keydown', (ev) => {
 
 /* anuncios. salen en Avisos de la app, la campana de Inicio, para todas las cuentas */
 
-const MAXIMO_ANUNCIO = 1000
+// lo mismo que deja la columna contenido de la tabla aviso
+const MAXIMO_ANUNCIO = 500
 const diaCorto = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', timeZone: ZONA })
 // el id se pone al empezar a escribir y se guarda hasta que se publica, asi un reintento no lo publica dos veces
 let anuncioId = null

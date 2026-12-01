@@ -38,7 +38,7 @@ Si la pagina vive en otro lado hay que poner esa direccion en `CORS_ORIGENES` de
 
 ## Anuncios
 
-El boton Escribir anuncio abre una ventana con titulo y texto. Al publicarlo sale ese mismo dia en Avisos de la app, la campana de Inicio, para todas las cuentas. Usa `POST /anuncios` con la clave de Cruz Roja y abajo enseña los ultimos 5 de `GET /anuncios`. Cada uno tiene un bote de basura para borrarlo con `DELETE /anuncios/{id}`.
+El boton Escribir anuncio abre una ventana con titulo (hasta 120 letras) y texto (hasta 500). Al publicarlo sale en Avisos de la app, la campana de Inicio, para todas las cuentas. La API lo guarda en la tabla `aviso` sin usuario. Usa `POST /anuncios` con la clave de Cruz Roja y abajo enseña los ultimos 5 de `GET /anuncios`. Cada uno tiene un bote de basura para borrarlo con `DELETE /anuncios/{id}`.
 
 ## Mensajes con la app
 
