@@ -626,6 +626,10 @@ function abrirPanel(datos) {
 function salir(mensaje) {
   clearTimeout(estado.timer)
   cerrarChat()
+  // lo que se estaba escribiendo del anuncio no se queda para la siguiente persona que entre
+  $('dialogo-anuncio').close()
+  $('forma-anuncio').reset()
+  anuncioId = null
   estado.mensajes.clear()
   estado.cargados.clear()
   estado.borradores.clear()
@@ -751,6 +755,107 @@ $('lista').addEventListener('keydown', (ev) => {
   if (item && ev.target === item) {
     ev.preventDefault()
     seleccionar(item.dataset.id)
+  }
+})
+
+/* anuncios. salen en Avisos de la app, la campana de Inicio, para todas las cuentas */
+
+const MAXIMO_ANUNCIO = 1000
+const diaCorto = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', timeZone: ZONA })
+// el id se pone al empezar a escribir y se guarda hasta que se publica, asi un reintento no lo publica dos veces
+let anuncioId = null
+let ultimosAnuncios = []
+let timerAviso = null
+
+function abrirAnuncio() {
+  anuncioId ??= nuevoId()
+  $('anuncio-error').hidden = true
+  contarAnuncio()
+  $('dialogo-anuncio').showModal()
+  $('anuncio-titulo').focus()
+  cargarAnuncios()
+}
+
+function cerrarAnuncio() {
+  $('dialogo-anuncio').close()
+}
+
+function contarAnuncio() {
+  $('anuncio-contador').textContent = `${$('anuncio-contenido').value.length} / ${MAXIMO_ANUNCIO}`
+}
+
+async function cargarAnuncios() {
+  try {
+    ultimosAnuncios = await pedir('/anuncios')
+  } catch (err) {
+    if (err instanceof ErrorClave) return salir(err.message)
+    $('anuncios-lista').innerHTML = `<li class="anuncios-vacio">${esc(err.message)}</li>`
+    return
+  }
+  pintarAnuncios()
+}
+
+function pintarAnuncios() {
+  $('anuncios-lista').innerHTML = ultimosAnuncios.length
+    ? ultimosAnuncios.slice(0, 5).map((a) => {
+        const fecha = new Date(a.publicado_en)
+        return `<li><b title="${esc(a.titulo)}">${esc(a.titulo)}</b><time datetime="${esc(a.publicado_en)}">${diaCorto.format(fecha)}</time></li>`
+      }).join('')
+    : '<li class="anuncios-vacio">Todavía no hay anuncios.</li>'
+}
+
+function avisar(texto) {
+  $('aviso-flotante').textContent = texto
+  $('aviso-flotante').hidden = false
+  clearTimeout(timerAviso)
+  timerAviso = setTimeout(() => { $('aviso-flotante').hidden = true }, 4000)
+}
+
+$('boton-anuncio').addEventListener('click', abrirAnuncio)
+
+for (const boton of document.querySelectorAll('#dialogo-anuncio [data-cerrar]')) {
+  boton.addEventListener('click', cerrarAnuncio)
+}
+
+// un clic fuera de la ventana la cierra. lo escrito se queda por si se vuelve a abrir
+$('dialogo-anuncio').addEventListener('click', (ev) => {
+  if (ev.target === ev.currentTarget) cerrarAnuncio()
+})
+
+$('anuncio-contenido').addEventListener('input', contarAnuncio)
+
+$('forma-anuncio').addEventListener('submit', async (ev) => {
+  ev.preventDefault()
+  const titulo = $('anuncio-titulo').value.trim()
+  const contenido = $('anuncio-contenido').value.trim()
+  if (!titulo || !contenido) {
+    $('anuncio-error').textContent = 'Escribe el título y el anuncio'
+    $('anuncio-error').hidden = false
+    return
+  }
+  const boton = $('anuncio-publicar')
+  boton.disabled = true
+  boton.textContent = 'Publicando…'
+  $('anuncio-error').hidden = true
+  try {
+    const nuevo = await pedir('/anuncios', { metodo: 'POST', cuerpo: { id: anuncioId, titulo, contenido } })
+    anuncioId = null
+    ultimosAnuncios = [nuevo, ...ultimosAnuncios.filter((a) => a.id !== nuevo.id)]
+    pintarAnuncios()
+    $('forma-anuncio').reset()
+    contarAnuncio()
+    cerrarAnuncio()
+    avisar('Anuncio publicado. Ya sale en Avisos de la app.')
+  } catch (err) {
+    if (err instanceof ErrorClave) {
+      cerrarAnuncio()
+      return salir(err.message)
+    }
+    $('anuncio-error').textContent = err.message
+    $('anuncio-error').hidden = false
+  } finally {
+    boton.disabled = false
+    boton.textContent = 'Publicar'
   }
 })
 

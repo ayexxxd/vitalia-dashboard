@@ -33,6 +33,11 @@ Si la pagina vive en otro lado hay que poner esa direccion en `CORS_ORIGENES` de
 - El mapa con cada emergencia, las recientes en rojo
 - Filtros por tiempo y busqueda por nombre o telefono
 - Un chat con la app de cada persona que pidio ayuda con su cuenta
+- Un boton Escribir anuncio arriba a la derecha
+
+## Anuncios
+
+El boton Escribir anuncio abre una ventana con titulo y texto. Al publicarlo sale ese mismo dia en Avisos de la app, la campana de Inicio, para todas las cuentas. Usa `POST /anuncios` con la clave de Cruz Roja y abajo enseña los ultimos 5 de `GET /anuncios`.
 
 ## Mensajes con la app
 
