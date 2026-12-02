@@ -283,18 +283,12 @@ function itemHTML(e) {
     ? `<button type="button" class="accion con-nuevos" data-chat="${esc(e.id)}" aria-pressed="${estado.chat === e.id}"
         aria-label="Mensajes, ${plural(nuevos, 'nuevo', 'nuevos')}">Mensajes <span class="num" aria-hidden="true">${nuevos}</span></button>`
     : `<button type="button" class="accion" data-chat="${esc(e.id)}" aria-pressed="${estado.chat === e.id}">Mensajes</button>`
-  // cerrarla le termina el chat a la persona en su app
-  const cambiarEstado = cerrada(e)
-    ? `<button type="button" class="accion sec" data-estado="abierta" data-emergencia="${esc(e.id)}">Reabrir</button>`
-    : `<button type="button" class="accion sec" data-estado="cerrada" data-emergencia="${esc(e.id)}">Cerrar emergencia</button>`
 
   const acciones = [
     tieneChat(e) && mensajes,
     d.contacto && `<a class="accion" href="tel:${digitos(d.contacto)}">Contacto · ${esc(telefono(d.contacto))}</a>`,
     `<a class="accion sec" href="https://www.google.com/maps/search/?api=1&query=${lat},${lng}" target="_blank" rel="noopener">Abrir en Maps</a>`,
     `<button type="button" class="accion sec" data-copiar="${lat}, ${lng}" title="${lat}, ${lng}">Copiar coordenadas</button>`,
-    // las de la api vieja no traen estado y no se pueden cerrar
-    e.estado && cambiarEstado,
     // las de la api vieja no traen resuelta
     'resuelta' in e && `<button type="button" class="accion sec" data-resuelta="${!resuelta(e)}" data-emergencia="${esc(e.id)}">${resuelta(e) ? 'Regresar a la lista' : 'Marcar como resuelta'}</button>`,
   ].filter(Boolean).join('')
@@ -750,25 +744,6 @@ for (const boton of document.querySelectorAll('[data-rango]')) {
   })
 }
 
-// Cerrar emergencia o Reabrir. Al cerrarla la app de la persona termina su chat
-async function cambiarEstado(boton) {
-  const e = estado.emergencias.find((x) => x.id === boton.dataset.emergencia)
-  const nuevo = boton.dataset.estado
-  if (!e) return
-  if (nuevo === 'cerrada' && !confirm(`¿Cerrar la emergencia de ${nombreDe(e) || 'esta persona'}? En su app se termina el chat.`)) return
-  boton.disabled = true
-  try {
-    const actualizada = await pedir(`/emergencias/${encodeURIComponent(e.id)}`, { metodo: 'PATCH', cuerpo: { estado: nuevo } })
-    Object.assign(e, actualizada, { fecha: e.fecha })
-    pintar()
-    avisar(nuevo === 'cerrada' ? 'Emergencia cerrada' : 'La emergencia está abierta otra vez')
-  } catch (err) {
-    if (err instanceof ErrorClave) return salir(err.message)
-    boton.disabled = false
-    avisar(err.message)
-  }
-}
-
 // Marcar como resuelta la quita de la vista, sigue en la base y se puede regresar
 async function cambiarResuelta(boton) {
   const e = estado.emergencias.find((x) => x.id === boton.dataset.emergencia)
@@ -800,8 +775,6 @@ $('lista').addEventListener('click', (ev) => {
   if (copiar) return copiarTexto(copiar)
   const chat = ev.target.closest('[data-chat]')
   if (chat) return abrirChat(chat.dataset.chat)
-  const cambio = ev.target.closest('[data-estado]')
-  if (cambio) return cambiarEstado(cambio)
   const resolver = ev.target.closest('[data-resuelta]')
   if (resolver) return cambiarResuelta(resolver)
   // abrir el historial no redibuja la lista, si no se cerraria solo
