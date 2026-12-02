@@ -40,6 +40,8 @@ const estado = {
   // las que tienen el historial medico abierto, para que no se cierre cuando se actualiza la lista
   abiertas: new Set(),
   rango: 'todas',
+  // las resueltas no salen en la lista ni en el mapa a menos que se pidan
+  verResueltas: false,
   busqueda: '',
   sinVer: 0,
   timer: null,
@@ -137,6 +139,7 @@ function normalizar(texto) {
 
 const esReciente = (e) => Date.now() - e.fecha < RECIENTE_MS
 const cerrada = (e) => e.estado === 'cerrada'
+const resuelta = (e) => Boolean(e.resuelta)
 // las cerradas ya no van en rojo aunque sean de hace poco
 const urgente = (e) => esReciente(e) && !cerrada(e)
 // lo que la persona escribio en el chat y nadie del panel ha abierto
@@ -152,6 +155,7 @@ function filtradas() {
   const q = normalizar(estado.busqueda.trim())
   const qDigitos = digitos(q)
   return estado.emergencias.filter((e) => {
+    if (resuelta(e) !== estado.verResueltas) return false
     if (e.fecha.getTime() < desde) return false
     if (!q) return true
     const d = e.datos_enviados || {}
@@ -291,6 +295,8 @@ function itemHTML(e) {
     `<button type="button" class="accion sec" data-copiar="${lat}, ${lng}" title="${lat}, ${lng}">Copiar coordenadas</button>`,
     // las de la api vieja no traen estado y no se pueden cerrar
     e.estado && cambiarEstado,
+    // las de la api vieja no traen resuelta
+    'resuelta' in e && `<button type="button" class="accion sec" data-resuelta="${!resuelta(e)}" data-emergencia="${esc(e.id)}">${resuelta(e) ? 'Regresar a la lista' : 'Marcar como resuelta'}</button>`,
   ].filter(Boolean).join('')
 
   // lo que la persona conto con su voz despues de pedir ayuda. al darle clic se copia
@@ -350,13 +356,16 @@ function historialHTML(e) {
 }
 
 function pintarLista(visibles) {
-  const total = estado.emergencias.length
-  const abiertas = estado.emergencias.filter((e) => !cerrada(e)).length
+  const enVista = estado.emergencias.filter((e) => resuelta(e) === estado.verResueltas)
+  const total = enVista.length
+  const abiertas = enVista.filter((e) => !cerrada(e)).length
   $('conteo').textContent = (visibles.length === total ? `${total} en total` : `${visibles.length} de ${total}`)
     + (abiertas < total ? ` · ${abiertas} ${abiertas === 1 ? 'abierta' : 'abiertas'}` : '')
   $('lista').innerHTML = visibles.length
     ? visibles.map(itemHTML).join('')
-    : '<li class="vacio">Todo tranquilo por aquí. No hay emergencias en este rango.</li>'
+    : estado.verResueltas
+      ? '<li class="vacio">No hay emergencias resueltas en este rango.</li>'
+      : '<li class="vacio">Todo tranquilo por aquí. No hay emergencias en este rango.</li>'
 }
 
 function pintar() {
@@ -367,6 +376,9 @@ function pintar() {
   for (const boton of document.querySelectorAll('[data-rango]')) {
     boton.setAttribute('aria-pressed', String(boton.dataset.rango === estado.rango))
   }
+  const n = estado.emergencias.filter(resuelta).length
+  $('ver-resueltas').setAttribute('aria-pressed', String(estado.verResueltas))
+  $('ver-resueltas').textContent = estado.verResueltas ? 'Ver pendientes' : `Resueltas${n ? ` (${n})` : ''}`
 }
 
 function seleccionar(id, mover = true) {
@@ -757,6 +769,32 @@ async function cambiarEstado(boton) {
   }
 }
 
+// Marcar como resuelta la quita de la vista, sigue en la base y se puede regresar
+async function cambiarResuelta(boton) {
+  const e = estado.emergencias.find((x) => x.id === boton.dataset.emergencia)
+  const nueva = boton.dataset.resuelta === 'true'
+  if (!e) return
+  boton.disabled = true
+  try {
+    const actualizada = await pedir(`/emergencias/${encodeURIComponent(e.id)}`, { metodo: 'PATCH', cuerpo: { resuelta: nueva } })
+    Object.assign(e, actualizada, { fecha: e.fecha })
+    if (estado.seleccion === e.id) estado.seleccion = null
+    if (estado.chat === e.id) cerrarChat()
+    pintar()
+    avisar(nueva ? 'Emergencia resuelta' : 'La emergencia regresó a la lista')
+  } catch (err) {
+    if (err instanceof ErrorClave) return salir(err.message)
+    boton.disabled = false
+    avisar(err.message)
+  }
+}
+
+$('ver-resueltas').addEventListener('click', () => {
+  estado.verResueltas = !estado.verResueltas
+  estado.seleccion = null
+  pintar()
+})
+
 $('lista').addEventListener('click', (ev) => {
   const copiar = ev.target.closest('[data-copiar]')
   if (copiar) return copiarTexto(copiar)
@@ -764,6 +802,8 @@ $('lista').addEventListener('click', (ev) => {
   if (chat) return abrirChat(chat.dataset.chat)
   const cambio = ev.target.closest('[data-estado]')
   if (cambio) return cambiarEstado(cambio)
+  const resolver = ev.target.closest('[data-resuelta]')
+  if (resolver) return cambiarResuelta(resolver)
   // abrir el historial no redibuja la lista, si no se cerraria solo
   if (ev.target.closest('a, summary')) return
   const item = ev.target.closest('[data-id]')

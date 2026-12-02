@@ -383,7 +383,8 @@ button, input { font: inherit; color: inherit; }
 
 .rangos { display: flex; gap: 6px; flex-wrap: wrap; }
 
-.rangos button {
+.rangos button,
+.ver-resueltas {
   padding: 6px 14px;
   border: 0;
   border-radius: 999px;
@@ -394,9 +395,13 @@ button, input { font: inherit; color: inherit; }
   cursor: pointer;
 }
 
-.rangos button:hover { background: var(--bg); color: var(--text); }
+.rangos button:hover,
+.ver-resueltas:hover { background: var(--bg); color: var(--text); }
 
-.rangos button[aria-pressed="true"] { background: var(--accent); color: var(--sobre-accent); }
+.ver-resueltas { align-self: flex-start; border: 1px solid var(--linea); }
+
+.rangos button[aria-pressed="true"],
+.ver-resueltas[aria-pressed="true"] { background: var(--accent); color: var(--sobre-accent); }
 
 .lista {
   list-style: none;
