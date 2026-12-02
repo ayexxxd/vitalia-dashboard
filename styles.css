@@ -226,7 +226,7 @@ button, input { font: inherit; color: inherit; }
 /* ventana para escribir el anuncio */
 
 .dialogo {
-  width: min(520px, calc(100% - 32px));
+  width: min(820px, calc(100% - 32px));
   max-height: calc(100% - 32px);
   padding: 0;
   border: 0;
@@ -255,6 +255,45 @@ button, input { font: inherit; color: inherit; }
   font-weight: 600;
   color: var(--text-2);
 }
+
+/* editor a la izquierda y la vista previa de la app a la derecha. en pantallas chicas, una abajo de otra */
+.editor-anuncio { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+@media (min-width: 760px) {
+  .editor-anuncio { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); align-items: start; }
+}
+
+.campo-cabeza { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.campo-nombre { color: var(--text); font-size: 15px; font-weight: 700; }
+.campo-ayuda { color: var(--text-2); font-size: 12.5px; font-weight: 500; }
+.forma-anuncio input, .forma-anuncio textarea { border: 1px solid var(--linea); }
+
+.vista-previa {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 18px;
+  background: var(--bg);
+}
+.vista-previa-etiqueta { color: var(--text-2); font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.aviso-app { display: flex; gap: 12px; padding: 14px; border-radius: 16px; background: var(--surface); box-shadow: var(--sombra); }
+.aviso-icono {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--sobre-accent);
+}
+.aviso-icono svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.aviso-texto { display: grid; gap: 4px; min-width: 0; }
+.aviso-linea { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.aviso-linea b { min-width: 0; overflow-wrap: anywhere; font-size: 15px; }
+.aviso-linea time { flex: none; color: var(--text-2); font-size: 12px; }
+.aviso-texto p { margin: 0; font-size: 14px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+.aviso-de { color: var(--text-2); font-size: 12px; }
+.aviso-texto .vacio { color: var(--text-2); font-weight: 500; opacity: 0.7; }
 
 .forma-anuncio input,
 .forma-anuncio textarea {
@@ -561,6 +600,23 @@ button.accion:disabled { opacity: 0.6; cursor: wait; }
 
 .accion:hover, .accion[aria-pressed="true"] { background: var(--accent); color: var(--sobre-accent); }
 .accion.sec { background: transparent; color: var(--accent); padding-left: 4px; }
+
+/* marcar como resuelta y regresarla: en el rojo de alerta y a la derecha, para que resalten */
+.accion.resolver {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding: 7px 14px;
+  background: var(--critico);
+  color: #fff;
+  font-weight: 700;
+  box-shadow: 0 1px 2px rgb(62 86 89 / 0.12);
+}
+.accion.resolver svg { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.accion.resolver:hover { background: var(--critico); color: #fff; filter: brightness(0.94); }
+.accion.resolver.regresar { background: var(--critico-fondo); color: var(--critico); box-shadow: none; }
+.accion.resolver.regresar:hover { background: var(--critico); color: #fff; filter: none; }
 .accion.sec:hover { background: var(--accent-fondo); color: var(--text); }
 
 /* historial medico que se despliega */

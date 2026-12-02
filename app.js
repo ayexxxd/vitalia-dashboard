@@ -290,7 +290,10 @@ function itemHTML(e) {
     `<a class="accion sec" href="https://www.google.com/maps/search/?api=1&query=${lat},${lng}" target="_blank" rel="noopener">Abrir en Maps</a>`,
     `<button type="button" class="accion sec" data-copiar="${lat}, ${lng}" title="${lat}, ${lng}">Copiar coordenadas</button>`,
     // las de la api vieja no traen resuelta
-    'resuelta' in e && `<button type="button" class="accion sec" data-resuelta="${!resuelta(e)}" data-emergencia="${esc(e.id)}">${resuelta(e) ? 'Regresar a la lista' : 'Marcar como resuelta'}</button>`,
+    // marcar como resuelta es la accion principal: va en rojo lleno. regresarla, en rojo suave
+    'resuelta' in e && (resuelta(e)
+      ? `<button type="button" class="accion resolver regresar" data-resuelta="false" data-emergencia="${esc(e.id)}">Regresar a la lista</button>`
+      : `<button type="button" class="accion resolver" data-resuelta="true" data-emergencia="${esc(e.id)}"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Marcar como resuelta</button>`),
   ].filter(Boolean).join('')
 
   // lo que la persona conto con su voz despues de pedir ayuda. al darle clic se copia
@@ -744,14 +747,19 @@ for (const boton of document.querySelectorAll('[data-rango]')) {
   })
 }
 
-// Marcar como resuelta la quita de la vista, sigue en la base y se puede regresar
+// Marcar como resuelta la quita de la vista y cierra la emergencia: la app de la persona termina el chat
+// y quita la burbuja. Sigue en la base y se puede regresar a la lista, pero el chat ya no se reabre
 async function cambiarResuelta(boton) {
   const e = estado.emergencias.find((x) => x.id === boton.dataset.emergencia)
   const nueva = boton.dataset.resuelta === 'true'
   if (!e) return
   boton.disabled = true
   try {
-    const actualizada = await pedir(`/emergencias/${encodeURIComponent(e.id)}`, { metodo: 'PATCH', cuerpo: { resuelta: nueva } })
+    const actualizada = await pedir(`/emergencias/${encodeURIComponent(e.id)}`, {
+      metodo: 'PATCH',
+      // el estado cerrada es lo que la app lee para cerrar el chat; sin el, la app no se entera
+      cuerpo: nueva ? { estado: 'cerrada', resuelta: true } : { resuelta: false },
+    })
     Object.assign(e, actualizada, { fecha: e.fecha })
     if (estado.seleccion === e.id) estado.seleccion = null
     if (estado.chat === e.id) cerrarChat()
@@ -845,8 +853,16 @@ function cerrarAnuncio() {
   $('dialogo-anuncio').close()
 }
 
+// cuenta lo escrito en los dos campos y actualiza la vista previa de como sale en la app
 function contarAnuncio() {
-  $('anuncio-contador').textContent = `${$('anuncio-contenido').value.length} / ${MAXIMO_ANUNCIO}`
+  const titulo = $('anuncio-titulo').value
+  const contenido = $('anuncio-contenido').value
+  $('anuncio-contador').textContent = `${contenido.length} / ${MAXIMO_ANUNCIO}`
+  $('anuncio-contador-titulo').textContent = `${titulo.length} / 120`
+  $('previa-titulo').textContent = titulo.trim() || 'Título del anuncio'
+  $('previa-titulo').classList.toggle('vacio', !titulo.trim())
+  $('previa-contenido').textContent = contenido.trim() || 'Aquí aparece el mensaje.'
+  $('previa-contenido').classList.toggle('vacio', !contenido.trim())
 }
 
 async function cargarAnuncios() {
@@ -913,6 +929,7 @@ $('dialogo-anuncio').addEventListener('click', (ev) => {
 })
 
 $('anuncio-contenido').addEventListener('input', contarAnuncio)
+$('anuncio-titulo').addEventListener('input', contarAnuncio)
 
 $('forma-anuncio').addEventListener('submit', async (ev) => {
   ev.preventDefault()
