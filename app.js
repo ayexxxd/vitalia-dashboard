@@ -290,10 +290,10 @@ function itemHTML(e) {
     `<a class="accion sec" href="https://www.google.com/maps/search/?api=1&query=${lat},${lng}" target="_blank" rel="noopener">Abrir en Maps</a>`,
     `<button type="button" class="accion sec" data-copiar="${lat}, ${lng}" title="${lat}, ${lng}">Copiar coordenadas</button>`,
     // las de la api vieja no traen resuelta
-    // marcar como resuelta es la accion principal: va en rojo lleno. regresarla, en rojo suave
+    // resolver y regresar van en el rojo del boton SOS de la app
     'resuelta' in e && (resuelta(e)
-      ? `<button type="button" class="accion resolver regresar" data-resuelta="false" data-emergencia="${esc(e.id)}">Regresar a la lista</button>`
-      : `<button type="button" class="accion resolver" data-resuelta="true" data-emergencia="${esc(e.id)}"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Marcar como resuelta</button>`),
+      ? `<button type="button" class="accion resolver" data-resuelta="false" data-emergencia="${esc(e.id)}"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M9 7L4 12l5 5M4 12h11a5 5 0 0 1 5 5"/></svg>Regresar a la lista</button>`
+      : `<button type="button" class="accion resolver" data-resuelta="true" data-emergencia="${esc(e.id)}"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Resolver emergencia</button>`),
   ].filter(Boolean).join('')
 
   // lo que la persona conto con su voz despues de pedir ayuda. al darle clic se copia

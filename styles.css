@@ -16,6 +16,9 @@
   --accent-fondo: rgb(104 166 143 / 0.12);
   --critico: var(--coral);
   --critico-fondo: #fdf0ee;
+  /* el rojo del boton SOS de Inicio en la app (MedicinaTheme.sos). es el mismo en claro y oscuro */
+  --sos: #c25051;
+  --sos-hover: #ad4546;
   --sombra: 0 1px 2px rgb(62 86 89 / 0.05), 0 8px 24px rgb(62 86 89 / 0.06);
   --hover: #fbfaf8;
   --mapa-fondo: #eef0ec;
@@ -601,22 +604,21 @@ button.accion:disabled { opacity: 0.6; cursor: wait; }
 .accion:hover, .accion[aria-pressed="true"] { background: var(--accent); color: var(--sobre-accent); }
 .accion.sec { background: transparent; color: var(--accent); padding-left: 4px; }
 
-/* marcar como resuelta y regresarla: en el rojo de alerta y a la derecha, para que resalten */
+/* resolver emergencia y regresar a la lista: en el rojo del boton SOS y a la derecha, para que resalten */
 .accion.resolver {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   margin-left: auto;
   padding: 7px 14px;
-  background: var(--critico);
+  background: var(--sos);
   color: #fff;
   font-weight: 700;
   box-shadow: 0 1px 2px rgb(62 86 89 / 0.12);
 }
 .accion.resolver svg { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
-.accion.resolver:hover { background: var(--critico); color: #fff; filter: brightness(0.94); }
-.accion.resolver.regresar { background: var(--critico-fondo); color: var(--critico); box-shadow: none; }
-.accion.resolver.regresar:hover { background: var(--critico); color: #fff; filter: none; }
+.accion.resolver:hover { background: var(--sos-hover); color: #fff; }
+.accion.resolver:focus-visible { outline: 2px solid var(--sos); outline-offset: 2px; }
 .accion.sec:hover { background: var(--accent-fondo); color: var(--text); }
 
 /* historial medico que se despliega */
